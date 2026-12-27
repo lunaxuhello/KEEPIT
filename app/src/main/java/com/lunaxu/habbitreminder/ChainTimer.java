@@ -4,7 +4,7 @@ import android.app.*;
 import android.content.*;
 import android.net.Uri;
 
-/** System alarms wake the app for notifications only. SQLite is the authority for elapsed time. */
+/** The active session and its follow-up share one alarm slot. SQLite owns both deadlines. */
 final class ChainTimer {
   static final String TICK = "chain.tick", BACKUP = "chain.backup";
   static final int RUNNING = -2, ALERT = -3;
@@ -24,12 +24,26 @@ final class ChainTimer {
     PendingIntent tick = alarm(TICK), backup = alarm(BACKUP);
     r.am.cancel(tick);
     r.am.cancel(backup);
+    ChainFollowUp.watch(0);
     Chain.Session session = r.db.chains.session();
     if (session == null) {
       r.nm.cancel(RUNNING);
       r.nm.cancel(ALERT);
+      ChainFollowUp next = r.db.chains.followUp();
+      if (next == null) {
+        r.nm.cancel(ChainFollowUp.NOTICE);
+        return;
+      }
+      Chain.Moment now = Chain.Moment.now(r.c);
+      long left = next.remaining(now);
+      if (left > 0) {
+        // A time or zone change runs sync again. Don't wake the device for a quiet deadline.
+        if (next.expiresAt(now) > 0) schedule(now.elapsed() + left, tick, backup);
+        ChainFollowUp.watch(left);
+      } else next.deliver(r, now);
       return;
     }
+    r.nm.cancel(ChainFollowUp.NOTICE);
     Chain.Moment now = Chain.Moment.now(r.c);
     long left = session.remaining(now);
     long warning = session.booking() ? Math.min(60000, session.budget() / 4) : 0;

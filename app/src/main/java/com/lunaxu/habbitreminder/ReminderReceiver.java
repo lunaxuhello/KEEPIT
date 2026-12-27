@@ -12,6 +12,11 @@ public final class ReminderReceiver extends BroadcastReceiver {
       new ChainTimer(r).sync();
       return;
     }
+    if (ChainFollowUp.DISMISS.equals(action)) {
+      if (r.db.chains.dismissFollowUp(intent.getLongExtra("session", 0)))
+        r.nm.cancel(ChainFollowUp.NOTICE);
+      return;
+    }
     Habit h = r.db.find(intent.getLongExtra("id", -1));
     long slot = intent.getLongExtra("slot", -1);
     switch (action) {

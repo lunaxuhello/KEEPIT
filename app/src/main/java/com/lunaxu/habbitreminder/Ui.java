@@ -28,6 +28,7 @@ abstract class Ui extends Activity {
   FrameLayout root;
   ScrollView scroll;
   private Dialog dialog;
+  private final ChainFollowUp.Host followUp = new ChainFollowUp.Host(this);
   private View snack;
   private Runnable customBack;
   private Object backCallback;
@@ -117,6 +118,18 @@ abstract class Ui extends Activity {
     FrameLayout.LayoutParams p =
         new FrameLayout.LayoutParams(widthDp() > 640 ? dp(640) : F, F, Gravity.CENTER_HORIZONTAL);
     root.addView(base, p);
+  }
+
+  @Override
+  protected void onResume() {
+    super.onResume();
+    followUp.resume();
+  }
+
+  @Override
+  protected void onPause() {
+    followUp.pause();
+    super.onPause();
   }
 
   @Override
@@ -580,13 +593,20 @@ abstract class Ui extends Activity {
     dialog = null;
   }
 
-  void sheet(String title, java.util.function.Consumer<LinearLayout> fill) {
+  boolean waitForSheet(Runnable action) {
+    if (dialog == null || !dialog.isShowing()) return false;
+    dialog.setOnDismissListener(ignored -> action.run());
+    return true;
+  }
+
+  Sheet sheet(String title, java.util.function.Consumer<LinearLayout> fill) {
     hideInput();
     closeSheet();
     Sheet d = new Sheet(this, title);
     dialog = d;
     fill.accept(d.content);
     d.show();
+    return d;
   }
 
   void confirm(String title, String message, String yes, Runnable action) {

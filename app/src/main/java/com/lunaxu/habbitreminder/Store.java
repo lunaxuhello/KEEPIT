@@ -20,7 +20,7 @@ final class Store extends SQLiteOpenHelper {
   }
 
   private Store(Context c) {
-    super(c, "habits.db", null, 3);
+    super(c, "habits.db", null, 4);
   }
 
   @Override
@@ -35,6 +35,7 @@ final class Store extends SQLiteOpenHelper {
             + "note TEXT,stamp INTEGER,PRIMARY KEY(id,slot))");
     db.execSQL("CREATE INDEX timeline ON log(slot)");
     ChainStore.create(db);
+    ChainStore.createFollowUp(db);
   }
 
   @Override
@@ -42,6 +43,7 @@ final class Store extends SQLiteOpenHelper {
     if (old < 2) ChainStore.create(db);
     // v3 adds the per-chain "时间截止即停" option. Existing chains default to continuing on time.
     if (old < 3 && old >= 2) ChainStore.addStopAtEnd(db);
+    if (old < 4 && current >= 4) ChainStore.createFollowUp(db);
   }
 
   void save(Habit h) {

@@ -59,7 +59,7 @@ public final class ChainActivity extends Ui {
     } else if (ui.db.chains.start(chain, false, bookingId, Moment.now(ui), "")) {
       ui.feedback();
       new ChainTimer(ui.r).sync();
-      if (ui instanceof ChainActivity page) page.render(false);
+      if (ui instanceof ChainActivity page && page.id == chain.id()) page.render(false);
       else open(ui, chain.id());
     } else ui.message("状态已更新，请重新查看", null, null);
   }
@@ -348,6 +348,7 @@ public final class ChainActivity extends Ui {
       render(false);
       return;
     }
+    if (archived) new ChainTimer(r).sync();
     toast(archived ? "已归档，记录已保留" : "链条已恢复");
     if (archived) finish();
     else render(false);
