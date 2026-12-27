@@ -47,6 +47,14 @@ final class ChainStore {
     sql.execSQL("ALTER TABLE chains ADD COLUMN stopAtEnd INTEGER DEFAULT 0");
   }
 
+  // Only the most recently completed session can be offered again. Its id also identifies
+  // dismissals, so an old notification cannot cancel the next offer.
+  static void createFollowUp(SQLiteDatabase sql) {
+    sql.execSQL(
+        "CREATE TABLE chain_follow_up(id INTEGER PRIMARY KEY,chainId INTEGER,wall INTEGER,"
+            + "elapsed INTEGER,boot INTEGER,notified INTEGER DEFAULT 0)");
+  }
+
   private SQLiteDatabase sql() {
     return db.getWritableDatabase();
   }
@@ -145,7 +153,12 @@ final class ChainStore {
   boolean archive(long id, boolean archived) {
     ContentValues v = new ContentValues();
     v.put("archived", archived);
-    return change(() -> !busy(id) && sql().update("chains", v, "id=?", args(id)) == 1);
+    return change(
+        () -> {
+          if (busy(id) || sql().update("chains", v, "id=?", args(id)) != 1) return false;
+          if (archived) sql().delete("chain_follow_up", "chainId=?", args(id));
+          return true;
+        });
   }
 
   boolean deleteArchived(long id, List<String> photos) {
@@ -175,6 +188,26 @@ final class ChainStore {
   boolean busy(long id) {
     Session s = session();
     return s != null && s.chainId() == id;
+  }
+
+  ChainFollowUp followUp() {
+    try (Cursor c = sql().rawQuery("SELECT * FROM chain_follow_up", null)) {
+      return !c.moveToFirst()
+          ? null
+          : new ChainFollowUp(
+              c.getLong(0),
+              c.getLong(1),
+              new Moment(c.getLong(2), c.getLong(3), c.getInt(4)),
+              c.getInt(5) != 0);
+    }
+  }
+
+  void markNotified(long sessionId) {
+    sql().execSQL("UPDATE chain_follow_up SET notified=1 WHERE id=?", args(sessionId));
+  }
+
+  boolean dismissFollowUp(long sessionId) {
+    return sql().delete("chain_follow_up", "id=?", args(sessionId)) == 1;
   }
 
   Session session() {
@@ -227,6 +260,7 @@ final class ChainStore {
           v.put("started", now.wall());
           v.put("photo", photo);
           sql().insertOrThrow("chain_session", null, v);
+          sql().delete("chain_follow_up", null, null);
           return true;
         });
   }
@@ -261,6 +295,9 @@ final class ChainStore {
       ContentValues cue = new ContentValues();
       cue.put("cue", note);
       sql().update("chains", cue, "id=?", args(chain.id()));
+      sql().execSQL(
+          "INSERT INTO chain_follow_up(id,chainId,wall,elapsed,boot) VALUES(?,?,?,?,?)",
+          new Object[] {s.id(), s.chainId(), now.wall(), now.elapsed(), now.boot()});
     }
   }
 

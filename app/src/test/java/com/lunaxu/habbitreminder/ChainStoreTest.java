@@ -39,6 +39,49 @@ public class ChainStoreTest {
   }
 
   @Test
+  public void upgradeAddsAnEmptyFollowUpWithoutReplayingOldCompletions() {
+    try (SQLiteDatabase sql = SQLiteDatabase.create(null)) {
+      ChainStore.create(sql);
+      sql.execSQL("INSERT INTO chain_events(chainId,kind,stamp) VALUES(1,1,12345)");
+      Store.get(RuntimeEnvironment.getApplication()).onUpgrade(sql, 3, 4);
+      try (Cursor c =
+          sql.rawQuery(
+              "SELECT stamp,(SELECT COUNT(*) FROM chain_follow_up) FROM chain_events", null)) {
+        assertTrue(c.moveToFirst());
+        assertEquals(12345, c.getLong(0));
+        assertEquals(0, c.getInt(1));
+      }
+    }
+  }
+
+  @Test
+  public void onlyConfirmedLinksInviteAndAnyNewCommitmentInvalidatesTheOffer() {
+    Session first = begin(false, 0);
+    assertFalse(store.finish(first, true, at(1), ""));
+    assertNull(store.followUp());
+    assertTrue(store.finish(first, true, at(1800000), ""));
+    ChainFollowUp offer = new ChainStore(Store.get(RuntimeEnvironment.getApplication())).followUp();
+    assertEquals(first.id(), offer.id());
+    assertEquals(id, offer.chainId());
+    assertEquals(600000, offer.remaining(at(1800000)));
+    assertEquals(1, offer.remaining(at(2399999)));
+    assertEquals(0, offer.remaining(new Moment(time + 2400000, 100, 8)));
+    assertEquals(300000, offer.remaining(new Moment(time + 9999999, at(2100000).elapsed(), 7)));
+    Session reservation = begin(true, 1900000);
+    assertNull(store.followUp());
+    assertTrue(store.finish(reservation, false, at(2800000), ""));
+    assertNull(store.followUp());
+    assertTrue(store.finish(begin(false, 2900000), false, at(2901000), ""));
+    assertNull(store.followUp());
+    assertTrue(store.finish(begin(false, 3000000), true, at(4500000), ""));
+    assertFalse(store.dismissFollowUp(first.id()));
+    assertNotNull(store.followUp());
+    assertTrue(store.archive(id, true));
+    assertTrue(store.archive(id, false));
+    assertNull(store.followUp());
+  }
+
+  @Test
   public void upgradeLeavesOldTablesAndImagesAlone() {
     try (SQLiteDatabase sql = SQLiteDatabase.create(null)) {
       sql.execSQL("CREATE TABLE habits(id INTEGER, photo TEXT)");

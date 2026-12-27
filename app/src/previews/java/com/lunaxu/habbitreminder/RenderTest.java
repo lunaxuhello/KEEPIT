@@ -132,11 +132,17 @@ public class RenderTest {
             .setup()
             .get(),
         "chain-editor");
-    save(
+    ChainActivity details =
         Robolectric.buildActivity(ChainActivity.class, ChainActivity.intent(a, reading))
             .setup()
-            .get(),
-        "chain-detail");
+            .get();
+    save(details, "chain-detail");
+    Sheet followUp = ChainFollowUp.ask(details, store.find(reading), () -> {});
+    save(
+        details,
+        "chain-follow-up",
+        ((ViewGroup) followUp.findViewById(android.R.id.content)).getChildAt(0));
+    followUp.dismiss();
     MainActivity review = main(2);
     review.review.chains = true;
     review.render();
